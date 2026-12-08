@@ -73,7 +73,7 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
   const [isDragging, setIsDragging] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
-  const [isAskingGemini, setIsAskingGemini] = useState(false)
+  const [isAskingGemini, ] = useState(false)
   const [loadingRowIndex, setLoadingRowIndex] = useState<number | null>(null)
   const [error, setError] = useState<string>()
 

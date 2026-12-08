@@ -24,7 +24,7 @@ export const TokenPage = (tokenDraft: string,
         >
             Application uses geminiAI to research and generate missing information.
             To use this feature, provide your own{' '}
-        </Typography>
+     
         <Link
             href="https://ai.google.dev/gemini-api/docs/api-key"
             target="_blank"
@@ -32,12 +32,8 @@ export const TokenPage = (tokenDraft: string,
         >
             API token
         </Link>
-        <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ display: 'block', mt: 1, textAlign: 'left' }}
-        >
-            or ak admin for his...
+            
+            {' '}or ak admin for his...
         </Typography>
 
         <Button
