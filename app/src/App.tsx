@@ -4,7 +4,7 @@ import { createTheme, ThemeProvider } from '@mui/material/styles'
 import './App.css'
 import { MainPage } from './MainPage'
 import { TokenPage } from './TokenPage'
-import { DEFAULT_ROW_PROMPT } from './gemini'
+import { DEFAULT_ROW_PROMPT } from './engine/gemini'
 
 function App() {
   const [apiKey, setApiKey] = useState<string | undefined>(undefined)

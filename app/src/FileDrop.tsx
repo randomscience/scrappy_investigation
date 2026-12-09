@@ -1,31 +1,28 @@
-import { type ChangeEvent, type DragEvent } from 'react'
+import { useState, type ChangeEvent, type DragEvent } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 
 export const FileDrop = (
     {
-        isLoading,
-        isDragging,
         fileName,
-        setIsDragging,
         handleDrop,
-        fileInputRef,
         handleFileChange
     }
 
         : {
-            isLoading: boolean,
-            isDragging: boolean,
+
             fileName: String | undefined,
-            setIsDragging: (value: React.SetStateAction<boolean>) => void,
             handleDrop: (event: DragEvent<HTMLElement>) => void,
-            fileInputRef: React.RefObject<HTMLInputElement | null>,
             handleFileChange: (event: ChangeEvent<HTMLInputElement>) => void,
         }) => {
+
+    const [isDragging, setIsDragging] = useState(false)
+    const [isLoading, setIsLoading] = useState(false)
+
     return <><Box
         component="section"
         aria-label="Excel file upload"
-        aria-busy={isLoading}
+
         onDragOver={(event) => {
             event.preventDefault()
             setIsDragging(true)
@@ -51,11 +48,13 @@ export const FileDrop = (
         <Button component="label" variant="contained" disabled={isLoading}>
             Choose Excel file
             <input
-                ref={fileInputRef}
                 hidden
                 type="file"
                 accept=".xlsx,.xls,.xlsm,.xlsb"
-                onChange={handleFileChange}
+                onChange={(val) => {
+                    setIsLoading(true)
+                    handleFileChange(val)
+                }}
             />
         </Button>
     </Box></>;

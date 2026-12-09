@@ -1,5 +1,4 @@
-const GEMINI_MODEL = 'gemini-3.6-flash'
-const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
+const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 
 export const DEFAULT_ROW_PROMPT =
   'You are a search assistant. Fill missing information in this row. Preserve existing values, do not guess, and use "Unknown" when information is unavailable.'
@@ -8,12 +7,44 @@ export type GeminiTokenUsage = {
   inputTokens: number
   cachedInputTokens: number
   outputTokens: number
+  reasoningTokens: number
+  toolCallTokens: number
   totalTokens: number
 }
 
 export type GeminiResult = {
   text: string
   usage: GeminiTokenUsage
+}
+
+export type TokenCostData = {
+  inputOrPrompt: number
+  outputOrCandidate: number
+  cachedInput: number
+  reasoningOrThinking: number
+  toolCall: number
+}
+
+export type GeminiModel = {
+  name: string
+  displayName: string
+  description: string
+  cost: TokenCostData
+}
+
+export function calculateGeminiRequestCost(
+  usage: GeminiTokenUsage,
+  cost: TokenCostData,
+): number {
+  const uncachedInputTokens = usage.inputTokens - usage.cachedInputTokens
+  return (
+    (uncachedInputTokens * cost.inputOrPrompt +
+      usage.cachedInputTokens * cost.cachedInput +
+      usage.outputTokens * cost.outputOrCandidate +
+      usage.reasoningTokens * cost.reasoningOrThinking +
+      usage.toolCallTokens * cost.toolCall) /
+    1_000_000
+  )
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -44,7 +75,11 @@ function getApiErrorMessage(payload: unknown): string | undefined {
   }
 }
 
-export async function askGeminiFlash(apiKey: string, prompt: string): Promise<GeminiResult> {
+export async function askGemini(
+  apiKey: string,
+  prompt: string,
+  model: string,
+): Promise<GeminiResult> {
   if (!apiKey.trim()) {
     throw new Error('A Gemini API key is required.')
   }
@@ -52,7 +87,7 @@ export async function askGeminiFlash(apiKey: string, prompt: string): Promise<Ge
     throw new Error('A prompt is required.')
   }
 
-  const response = await fetch(GEMINI_API_URL, {
+  const response = await fetch(`${GEMINI_API_URL}/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -99,15 +134,30 @@ export async function askGeminiFlash(apiKey: string, prompt: string): Promise<Ge
   }
 
   const usageMetadata = payload.usageMetadata
+  const inputTokens = parseTokenCount(usageMetadata.promptTokenCount, 'input')
+  const cachedInputTokens =
+    usageMetadata.cachedContentTokenCount === undefined
+      ? 0
+      : parseTokenCount(usageMetadata.cachedContentTokenCount, 'cached input')
+
+  if (cachedInputTokens > inputTokens) {
+    throw new Error('Gemini returned more cached input tokens than total input tokens.')
+  }
+
   return {
     text,
     usage: {
-      inputTokens: parseTokenCount(usageMetadata.promptTokenCount, 'input'),
-      cachedInputTokens:
-        usageMetadata.cachedContentTokenCount === undefined
-          ? 0
-          : parseTokenCount(usageMetadata.cachedContentTokenCount, 'cached input'),
+      inputTokens,
+      cachedInputTokens,
       outputTokens: parseTokenCount(usageMetadata.candidatesTokenCount, 'output'),
+      reasoningTokens:
+        usageMetadata.thoughtsTokenCount === undefined
+          ? 0
+          : parseTokenCount(usageMetadata.thoughtsTokenCount, 'reasoning'),
+      toolCallTokens:
+        usageMetadata.toolUsePromptTokenCount === undefined
+          ? 0
+          : parseTokenCount(usageMetadata.toolUsePromptTokenCount, 'tool call'),
       totalTokens: parseTokenCount(usageMetadata.totalTokenCount, 'total'),
     },
   }

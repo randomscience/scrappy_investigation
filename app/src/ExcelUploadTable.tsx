@@ -1,14 +1,20 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useState, type ChangeEvent, type DragEvent } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import FormControl from '@mui/material/FormControl'
+import InputLabel from '@mui/material/InputLabel'
+import MenuItem from '@mui/material/MenuItem'
+import Select from '@mui/material/Select'
+import Typography from '@mui/material/Typography'
 
-import { askGeminiFlash, type GeminiResult } from './gemini'
+import { askGemini, type GeminiModel, type GeminiResult } from './engine/gemini'
 import { EditHeaders, type HeaderDraft } from './EditHeaders'
 import { FileDrop } from './FileDrop'
 import { TableDisplay } from './TableDisplay'
-import { ResponseLog } from './ResponseLog'
-
+import { ResponseLog, type GeminiLogEntry } from './ResponseLog'
+import { downloadFile, loadFile } from './excel_file_functions'
+import { ModelTokenCosts } from './ModelTokenCosts'
 
 
 function isCellValue(value: unknown): value is string | number | boolean | null {
@@ -29,67 +35,58 @@ type ExcelUploadTableProps = {
   geminiPrompt: string
 }
 
+const availableModels: GeminiModel[] = [
+  {
+    name: 'gemini-3.6-flash',
+    displayName: 'gemini-3.6-flash',
+    description: 'General work LLM, best for some stuff',
+    cost: {
+      inputOrPrompt: 0.75,       // Increases to 1.50 on Jan 1, 2027
+      outputOrCandidate: 3.75,   // Increases to 7.50 on Jan 1, 2027
+      cachedInput: 0.075,        // Increases to 0.15 on Jan 1, 2027 (+ storage fee)
+      reasoningOrThinking: 3.75, // Billed as output tokens (7.50 on Jan 1, 2027)
+      toolCall: 0,               // 0 for custom functions; 14 per 1K grounded search queries after 5K free/mo
+    },
+  },
+  {
+    name: 'gemini-4-hydrogen',
+    displayName: 'gemini-4-hydrogen',
+    description: 'Better for research',
+    cost: {
+      inputOrPrompt: 1.50,
+      outputOrCandidate: 7.50,
+      cachedInput: 0.075,        // Implicit caching only
+      reasoningOrThinking: 7.50, // Billed as output tokens
+      toolCall: 0,               // 0 for custom functions; 14 per 1K grounded search queries after 5K free/mo
+    },
+  },
+]
+
 export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const [isDragging, setIsDragging] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [isExporting, setIsExporting] = useState(false)
-  const [isAskingGemini,] = useState(false)
-
-  const [error, setError] = useState<string>()
-
-  const [geminiLog, setGeminiLog] = useState<GeminiResult[]>([])
-
-  const [fileName, setFileName] = useState<string>()
-  const [headers, setHeaders] = useState<string[]>([])
+  const [selectedModel, setSelectedModel] = useState(availableModels[0])
 
   const [isHeaderEditorOpen, setIsHeaderEditorOpen] = useState(false)
-  const [rows, setRows] = useState<string[][]>([])
 
+  const [geminiLog, setGeminiLog] = useState<GeminiLogEntry[]>([])
+
+  const [fileName, setFileName] = useState<string>()
+
+  const [headers, setHeaders] = useState<string[]>([])
+  const [rows, setRows] = useState<string[][]>([])
   const [editedRows, setEditedRows] = useState<number[]>([])
-  const isBusy = editedRows.length != 0 || isExporting || isAskingGemini
+
+
+  const isBusy = editedRows.length != 0
 
   const loadWorkbook = async (file: File) => {
-    setError(undefined)
     setGeminiLog([])
     setFileName(undefined)
     setHeaders([])
     setRows([])
-    setIsLoading(true)
 
     try {
-      if (!/\.(xlsx|xls|xlsm|xlsb)$/i.test(file.name)) {
-        throw new Error('Choose an Excel file (.xlsx, .xls, .xlsm, or .xlsb).')
-      }
-
-      const XLSX = await import('xlsx')
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' })
-      const firstSheetName = workbook.SheetNames[0]
-      const worksheet = firstSheetName ? workbook.Sheets[firstSheetName] : undefined
-      if (!worksheet) {
-        throw new Error('The workbook does not contain a worksheet.')
-      }
-
-      const sheetRows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
-        header: 1,
-        defval: '',
-        raw: false,
-      })
-      const columnCount = sheetRows.reduce(
-        (maximum, row) => Math.max(maximum, row.length),
-        0,
-      )
-      if (columnCount === 0) {
-        throw new Error('The first worksheet is empty.')
-      }
-
-      const columnHeaders = Array.from({ length: columnCount }, (_, index) => {
-        const value = sheetRows[0]?.[index]
-        return value === undefined || value === null || value === ''
-          ? `Column ${index + 1}`
-          : String(value)
-      })
+      const { columnHeaders, sheetRows } = await loadFile(file)
 
       setFileName(file.name)
       setHeaders(columnHeaders)
@@ -99,13 +96,15 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
         ),
       )
     } catch (caughtError) {
-      setError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Unable to read the Excel file.',
-      )
-    } finally {
-      setIsLoading(false)
+      setGeminiLog((currentLog) => [
+        ...currentLog,
+        {
+          type: 'error',
+          message: caughtError instanceof Error
+            ? `Failed to load excel file: ${caughtError.message}`
+            : 'Failed to load excel file.',
+        },
+      ])
     }
   }
 
@@ -117,44 +116,28 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
 
   const handleDrop = (event: DragEvent<HTMLElement>) => {
     event.preventDefault()
-    setIsDragging(false)
+
     const file = event.dataTransfer.files[0]
     if (file) void loadWorkbook(file)
   }
 
   const downloadTable = async () => {
-    setError(undefined)
-    setIsExporting(true)
 
     try {
-      const XLSX = await import('xlsx')
-      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows])
-      const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Table')
-      const outputName = fileName?.replace(/\.[^.]+$/, '') || 'table'
-      XLSX.writeFile(workbook, `${outputName}.xlsx`)
+      downloadFile(fileName, headers, rows);
     } catch (caughtError) {
-      setError(
-        caughtError instanceof Error
-          ? `Unable to export the table: ${caughtError.message}`
-          : 'Unable to export the table.',
-      )
-    } finally {
-      setIsExporting(false)
+      setGeminiLog((currentLog) => [
+        ...currentLog,
+        {
+          type: 'error',
+          message: caughtError instanceof Error
+            ? `Failed to download table: ${caughtError.message}`
+            : 'Failed to download table.',
+        },
+      ])
     }
   }
 
-  const clearTable = () => {
-    setError(undefined)
-    setGeminiLog([])
-    setFileName(undefined)
-    setHeaders([])
-    setRows([])
-  }
-
-  const openHeaderEditor = () => {
-    setIsHeaderEditorOpen(true)
-  }
 
   const saveHeaders = (newHeaders: HeaderDraft[]) => {
     setHeaders(newHeaders.map((header) => header.name))
@@ -174,9 +157,8 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
     const row = rows[rowIndex]
     if (!row) return
 
+    const modelUsed = selectedModel
     setEditedRows((currentRows) => [...currentRows, rowIndex])
-
-    setError(undefined)
     try {
       const rowDetails = JSON.stringify({ headers, values: row })
       const prompt = [
@@ -185,7 +167,7 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
         rowDetails,
       ].filter(Boolean).join('\n\n')
 
-      const geminiResult: GeminiResult = await askGeminiFlash(apiKey, prompt)
+      const geminiResult: GeminiResult = await askGemini(apiKey, prompt, modelUsed.name)
 
       const jsonResponse = geminiResult.text
         .trim()
@@ -206,14 +188,24 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
       )
       setGeminiLog((currentLog) => [
         ...currentLog,
-        geminiResult
+        {
+          type: 'response',
+          result: geminiResult,
+          model: modelUsed,
+          responseNumber:
+            currentLog.filter((entry) => entry.type === 'response').length + 1,
+        },
       ])
     } catch (caughtError) {
-      setError(
-        caughtError instanceof Error
-          ? `Gemini row request failed: ${caughtError.message}`
-          : 'Gemini row request failed.',
-      )
+      setGeminiLog((currentLog) => [
+        ...currentLog,
+        {
+          type: 'error',
+          message: caughtError instanceof Error
+            ? `Gemini row request failed: ${caughtError.message}`
+            : 'Gemini row request failed.',
+        },
+      ])
     } finally {
       setEditedRows((currentRows) =>
         currentRows.filter((editedRowIndex) => editedRowIndex !== rowIndex),
@@ -227,45 +219,98 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
       {fileName === undefined &&
         (
           <FileDrop
-            isLoading={isLoading}
-            isDragging={isDragging}
             fileName={fileName}
-            setIsDragging={setIsDragging}
             handleDrop={handleDrop}
-            fileInputRef={fileInputRef}
+
             handleFileChange={handleFileChange}
           />
 
         )}
 
-      {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
 
       {fileName !== undefined && (
         <>
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 3 }}>
-            <Button
-              variant="outlined"
-              color="error"
-              onClick={clearTable}
-              disabled={isBusy}
-            >
-              Clear table
-            </Button>
-            <Button
-              variant="outlined"
-              onClick={openHeaderEditor}
-              disabled={isBusy}
-            >
-              Edit headers
-            </Button>
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-start',
+              flexWrap: 'wrap',
+              gap: 2,
+              mt: 3,
+            }}
+          >
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, flex: 1, minWidth: 260 }}>
+              <FormControl size="small" sx={{ maxWidth: 360 }}>
+                <InputLabel id="gemini-model-label">Gemini model</InputLabel>
+                <Select
+                  labelId="gemini-model-label"
+                  label="Gemini model"
+                  value={selectedModel.name}
+                  disabled={isBusy}
+                  onChange={(event) => {
+                    const model = availableModels.find(
+                      (availableModel) => availableModel.name === event.target.value,
+                    )
+                    if (model) setSelectedModel(model)
+                  }}
+                  renderValue={(value) =>
+                    availableModels.find((model) => model.name === value)?.displayName ?? value
+                  }
+                >
+                  {availableModels.map((model) => (
+                    <MenuItem
+                      key={model.name}
+                      value={model.name}
+                      sx={{ alignItems: 'flex-start', whiteSpace: 'normal' }}
+                    >
+                      <Box sx={{ py: 0.5 }}>
+                        <Typography variant="subtitle2">{model.displayName}</Typography>
+                        <Typography variant="caption" sx={{ display: 'block' }}>
+                          Model ID: {model.name}
+                        </Typography>
+                        <Typography variant="body2">{model.description}</Typography>
+                        <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>
+                          Cost per 1M tokens
+                        </Typography>
+                        <ModelTokenCosts cost={model.cost} />
+                      </Box>
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
 
-            <Button
-              variant="contained"
-              onClick={downloadTable}
-              disabled={isBusy}
-            >
-              {isExporting ? 'Preparing download…' : 'Download table'}
-            </Button>
+            </Box>
+
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() => {
+                  setGeminiLog([])
+                  setFileName(undefined)
+                  setHeaders([])
+                  setRows([])
+                }}
+                disabled={isBusy}
+              >
+                Clear table
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={() => setIsHeaderEditorOpen(true)}
+                disabled={isBusy}
+              >
+                Edit headers
+              </Button>
+              <Button
+                variant="contained"
+                onClick={downloadTable}
+                disabled={isBusy}
+              >
+                Download table
+              </Button>
+            </Box>
           </Box>
           <TableDisplay
             headers={headers}
