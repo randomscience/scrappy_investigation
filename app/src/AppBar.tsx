@@ -14,7 +14,6 @@ import LightModeIcon from '@mui/icons-material/LightMode'
 import SettingsIcon from '@mui/icons-material/Settings'
 
 export const Settings = (
-
   {
     settingsOpen,
     setSettingsOpen,
@@ -119,7 +118,7 @@ export const AppBar = ({
           </Tooltip>
         </Toolbar>
       </MuiAppBar>
-      
+
       <Settings
         settingsOpen={settingsOpen}
         setSettingsOpen={setSettingsOpen}

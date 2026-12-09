@@ -2,30 +2,14 @@ import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
-import Dialog from '@mui/material/Dialog'
-import DialogActions from '@mui/material/DialogActions'
-import DialogContent from '@mui/material/DialogContent'
-import DialogTitle from '@mui/material/DialogTitle'
-import IconButton from '@mui/material/IconButton'
-import Paper from '@mui/material/Paper'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
-import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
-import TableRow from '@mui/material/TableRow'
-import TextField from '@mui/material/TextField'
-import AddIcon from '@mui/icons-material/Add'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import { askGeminiFlash, type GeminiResult, type GeminiTokenUsage } from './gemini'
 
-type HeaderDraft = {
-  id: number
-  name: string
-  sourceIndex: number | null
-}
+import { askGeminiFlash, type GeminiResult } from './gemini'
+import { EditHeaders, type HeaderDraft } from './EditHeaders'
+import { FileDrop } from './FileDrop'
+import { TableDisplay } from './TableDisplay'
+import { ResponseLog } from './ResponseLog'
+
+
 
 function isCellValue(value: unknown): value is string | number | boolean | null {
   return (
@@ -40,28 +24,6 @@ function isCellValueArray(value: unknown): value is (string | number | boolean |
   return Array.isArray(value) && value.every(isCellValue)
 }
 
-function getLinkHref(value: string): string | undefined {
-  const trimmedValue = value.trim()
-  const candidate = /^https?:\/\//i.test(trimmedValue)
-    ? trimmedValue
-    : /^(?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s]*)?$/i.test(
-      trimmedValue,
-    )
-      ? `https://${trimmedValue}`
-      : undefined
-
-  if (!candidate) return undefined
-
-  try {
-    const url = new URL(candidate)
-    return url.protocol === 'http:' || url.protocol === 'https:'
-      ? url.href
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 type ExcelUploadTableProps = {
   apiKey: string
   geminiPrompt: string
@@ -73,22 +35,24 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
   const [isDragging, setIsDragging] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
-  const [isAskingGemini, ] = useState(false)
-  const [loadingRowIndex, setLoadingRowIndex] = useState<number | null>(null)
+  const [isAskingGemini,] = useState(false)
+
   const [error, setError] = useState<string>()
 
-  const [geminiResponse, setGeminiResponse] = useState<string>()
-  const [geminiUsage, setGeminiUsage] = useState<GeminiTokenUsage>()
+  const [geminiLog, setGeminiLog] = useState<GeminiResult[]>([])
+
   const [fileName, setFileName] = useState<string>()
   const [headers, setHeaders] = useState<string[]>([])
 
   const [isHeaderEditorOpen, setIsHeaderEditorOpen] = useState(false)
   const [rows, setRows] = useState<string[][]>([])
 
+  const [editedRows, setEditedRows] = useState<number[]>([])
+  const isBusy = editedRows.length != 0 || isExporting || isAskingGemini
+
   const loadWorkbook = async (file: File) => {
     setError(undefined)
-    setGeminiResponse(undefined)
-    setGeminiUsage(undefined)
+    setGeminiLog([])
     setFileName(undefined)
     setHeaders([])
     setRows([])
@@ -182,31 +146,15 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
 
   const clearTable = () => {
     setError(undefined)
-    setGeminiResponse(undefined)
-    setGeminiUsage(undefined)
+    setGeminiLog([])
     setFileName(undefined)
     setHeaders([])
     setRows([])
   }
 
   const openHeaderEditor = () => {
-    // setHeaderDraft(
-    //   headers.map((name, sourceIndex) => ({
-    //     id: nextHeaderId.current++,
-    //     name,
-    //     sourceIndex,
-    //   })),
-    // )
     setIsHeaderEditorOpen(true)
   }
-
-  // const addHeader = () => {
-  //   const id = nextHeaderId.current++
-  //   setHeaderDraft((current) => [
-  //     ...current,
-  //     { id, name: `Column ${current.length + 1}`, sourceIndex: null },
-  //   ])
-  // }
 
   const saveHeaders = (newHeaders: HeaderDraft[]) => {
     setHeaders(newHeaders.map((header) => header.name))
@@ -222,14 +170,13 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
 
 
   const askGeminiAboutRow = async (rowIndex: number) => {
+
     const row = rows[rowIndex]
     if (!row) return
 
-    setError(undefined)
-    setGeminiResponse(undefined)
-    setGeminiUsage(undefined)
-    setLoadingRowIndex(rowIndex)
+    setEditedRows((currentRows) => [...currentRows, rowIndex])
 
+    setError(undefined)
     try {
       const rowDetails = JSON.stringify({ headers, values: row })
       const prompt = [
@@ -257,8 +204,10 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
           index === rowIndex ? updatedRow : currentRow,
         ),
       )
-      setGeminiResponse(geminiResult.text)
-      setGeminiUsage(geminiResult.usage)
+      setGeminiLog((currentLog) => [
+        ...currentLog,
+        geminiResult
+      ])
     } catch (caughtError) {
       setError(
         caughtError instanceof Error
@@ -266,11 +215,12 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
           : 'Gemini row request failed.',
       )
     } finally {
-      setLoadingRowIndex(null)
+      setEditedRows((currentRows) =>
+        currentRows.filter((editedRowIndex) => editedRowIndex !== rowIndex),
+      )
     }
   }
 
-  const isBusy = isExporting || isAskingGemini || loadingRowIndex !== null
 
   return (
     <Box sx={{ mx: 'auto', p: { xs: 2, md: 4 }, width: '100%' }}>
@@ -317,37 +267,26 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
               {isExporting ? 'Preparing download…' : 'Download table'}
             </Button>
           </Box>
-          {geminiResponse && (
-            <Alert severity="info" sx={{ mt: 2 }}>
-              <Box
-                component="pre"
-                sx={{ m: 0, fontFamily: 'inherit', whiteSpace: 'pre-wrap' }}
-              >
-                {geminiResponse}
-              </Box>
-              {geminiUsage && (
-                <Box sx={{ mt: 1, fontSize: '0.875rem' }}>
-                  Input tokens: {geminiUsage.inputTokens}
-                  {' · '}Cached input tokens: {geminiUsage.cachedInputTokens}
-                  {' · '}Output tokens: {geminiUsage.outputTokens}
-                  {' · '}Total tokens: {geminiUsage.totalTokens}
-                </Box>
-              )}
-            </Alert>
-          )}
           <TableDisplay
             headers={headers}
             rows={rows}
             setRows={setRows}
-            loadingRowIndex={loadingRowIndex}
             onAskAI={askGeminiAboutRow}
-            isBusy={isBusy}
+            isBusyIndices={editedRows}
           />
+
           <Alert severity="warning" sx={{ mt: 2 }}>
             AI-generated content may be inaccurate or incomplete; verify it before
             relying on it. Using AI on a row sends that row&apos;s data to Google
             Gemini. Avoid sending sensitive or confidential information.
           </Alert>
+
+          {geminiLog.length > 0 && (
+            <ResponseLog
+              geminiLog={geminiLog}
+            />
+          )}
+
           <EditHeaders
             isHeaderEditorOpen={isHeaderEditorOpen}
             headers={headers}
@@ -358,245 +297,4 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
       )}
     </Box>
   )
-}
-export const EditHeaders = ({
-  isHeaderEditorOpen,
-  saveHeaders,
-  headers
-}: {
-  isHeaderEditorOpen: boolean,
-  saveHeaders: (newHeaders: HeaderDraft[]) => void,
-  headers: string[]
-}) => {
-  const nextHeaderId = useRef(0)
-
-  const [headerDraft, setHeaderDraft] = useState<HeaderDraft[]>(
-    headers.map((name, sourceIndex) => ({
-      id: nextHeaderId.current++,
-      name,
-      sourceIndex,
-    })),
-
-  )
-
-  const addHeader = () => {
-    const id = nextHeaderId.current++
-    setHeaderDraft((current) => [
-      ...current,
-      { id, name: `Column ${current.length + 1}`, sourceIndex: null },
-    ])
-  }
-
-  return <Dialog
-    open={isHeaderEditorOpen}
-    onClose={saveHeaders}
-    fullWidth
-    maxWidth="sm"
-  >
-    <DialogTitle>Edit table headers</DialogTitle>
-    <DialogContent dividers>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {headerDraft.map((header, index) => (
-          <Box key={header.id} sx={{ display: 'flex', gap: 1 }}>
-            <TextField
-              label={`Column ${index + 1}`}
-              value={header.name}
-              onChange={(event) => {
-                const name = event.target.value
-                setHeaderDraft((current) =>
-                  current.map((item) =>
-                    item.id === header.id ? { ...item, name } : item,
-                  ),
-                )
-              }}
-              fullWidth
-            />
-            <IconButton
-              aria-label={`Delete column ${index + 1}`}
-              onClick={() =>
-                setHeaderDraft((current) =>
-                  current.filter((item) => item.id !== header.id),
-                )
-              }
-            >
-              <DeleteOutlineIcon />
-            </IconButton>
-          </Box>
-        ))}
-        <Button
-          variant="outlined"
-          startIcon={<AddIcon />}
-          onClick={addHeader}
-        >
-          Add column
-        </Button>
-      </Box>
-    </DialogContent>
-    <DialogActions>
-      <Button variant="contained" onClick={() => saveHeaders(headerDraft)}>
-        Done
-      </Button>
-    </DialogActions>
-  </Dialog>
-
-}
-
-export const FileDrop = (
-  {
-    isLoading,
-    isDragging,
-    fileName,
-    setIsDragging,
-    handleDrop,
-    fileInputRef,
-    handleFileChange
-  }
-
-    : {
-      isLoading: boolean,
-      isDragging: boolean,
-      fileName: String | undefined,
-      setIsDragging: (value: React.SetStateAction<boolean>) => void,
-      handleDrop: (event: DragEvent<HTMLElement>) => void,
-      fileInputRef: React.RefObject<HTMLInputElement | null>,
-      handleFileChange: (event: ChangeEvent<HTMLInputElement>) => void,
-    }) => {
-  return <><Box
-    component="section"
-    aria-label="Excel file upload"
-    aria-busy={isLoading}
-    onDragOver={(event) => {
-      event.preventDefault()
-      setIsDragging(true)
-    }}
-    onDragLeave={() => setIsDragging(false)}
-    onDrop={handleDrop}
-    sx={{
-      border: '2px dashed',
-      borderColor: isDragging ? 'primary.main' : 'divider',
-      borderRadius: 2,
-      bgcolor: isDragging ? 'action.hover' : 'background.paper',
-      p: 4,
-      textAlign: 'center',
-    }}
-  >
-    <Box sx={{ mb: 2 }}>
-      {isLoading
-        ? 'Reading spreadsheet…'
-        : fileName
-          ? `Loaded: ${fileName}`
-          : 'Drag and drop an Excel file here'}
-    </Box>
-    <Button component="label" variant="contained" disabled={isLoading}>
-      Choose Excel file
-      <input
-        ref={fileInputRef}
-        hidden
-        type="file"
-        accept=".xlsx,.xls,.xlsm,.xlsb"
-        onChange={handleFileChange}
-      />
-    </Button>
-  </Box></>;
-
-}
-
-
-export const TableDisplay = ({
-  headers,
-  rows,
-  setRows,
-  loadingRowIndex,
-  onAskAI,
-  isBusy,
-}: {
-  headers: string[]
-  rows: string[][]
-  setRows: (value: React.SetStateAction<string[][]>) => void
-  loadingRowIndex: number | null
-  onAskAI: (rowIndex: number) => void
-  isBusy: boolean
-
-}) => {
-
-  return <><TableContainer
-    component={Paper}
-    sx={{ mt: 1, maxHeight: 600, border: 1, borderColor: 'divider' }}
-  >
-    <Table
-      stickyHeader
-      size="small"
-      aria-label="Excel spreadsheet data"
-      sx={{
-        width: 'max-content',
-        minWidth: '100%',
-        '& th, & td': { whiteSpace: 'nowrap' },
-      }}
-    >
-      <TableHead>
-        <TableRow>
-          <TableCell aria-label="Delete row" sx={{ width: 56 }} />
-
-          {headers.map((header, index) => (
-            <TableCell key={`${header}-${index}`}>{header}</TableCell>
-          ))}
-
-          <TableCell aria-label="Fill" sx={{ width: 56 }} />
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {rows.map((row, rowIndex) => (
-          <TableRow key={rowIndex} hover>
-            <TableCell sx={{ width: 56 }}>
-              <IconButton
-                size="small"
-                aria-label={`Delete row ${rowIndex + 1}`}
-                disabled={isBusy}
-                onClick={() =>
-                  setRows((currentRows) =>
-                    currentRows.filter((_, index) => index !== rowIndex),
-                  )
-                }
-              >
-                <DeleteOutlineIcon fontSize="small" />
-              </IconButton>
-            </TableCell>
-            {row.map((cell, cellIndex) => {
-              const href = getLinkHref(cell)
-              return (
-                <TableCell key={cellIndex}>
-                  {href ? (
-                    <a href={href} target="_blank" rel="noopener noreferrer">
-                      {cell}
-                    </a>
-                  ) : (
-                    cell
-                  )}
-                </TableCell>
-              )
-            })}
-            <TableCell sx={{ width: 56 }}>
-              <IconButton
-                size="small"
-                aria-label={
-                  loadingRowIndex === rowIndex
-                    ? `Filling row ${rowIndex + 1}`
-                    : `Fill row ${rowIndex + 1}`
-                }
-                disabled={isBusy}
-                onClick={() => onAskAI(rowIndex)}
-              >
-                {loadingRowIndex === rowIndex ? (
-                  <CircularProgress size={18} />
-                ) : (
-                  <AutoAwesomeIcon fontSize="small" />
-                )}
-              </IconButton>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  </TableContainer></>
-
 }

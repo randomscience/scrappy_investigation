@@ -15,6 +15,8 @@ export const TokenPage = (tokenDraft: string,
         <TextField
             label="Provide API Key"
             value={tokenDraft}
+            autoComplete="current-password"
+
             onChange={(event) => setTokenDraft(event.target.value)}
             fullWidth />
         <Typography
@@ -24,15 +26,14 @@ export const TokenPage = (tokenDraft: string,
         >
             Application uses geminiAI to research and generate missing information.
             To use this feature, provide your own{' '}
-     
-        <Link
-            href="https://ai.google.dev/gemini-api/docs/api-key"
-            target="_blank"
-            rel="noopener noreferrer"
-        >
-            API token
-        </Link>
-            
+
+            <Link
+                href="https://ai.google.dev/gemini-api/docs/api-key"
+                target="_blank"
+                rel="noopener noreferrer"
+            >
+                API token
+            </Link>
             {' '}or ak admin for his...
         </Typography>
 
