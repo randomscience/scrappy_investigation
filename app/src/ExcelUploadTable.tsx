@@ -8,7 +8,12 @@ import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
 import Typography from '@mui/material/Typography'
 
-import { askGemini, type GeminiModel, type GeminiResult } from './engine/gemini'
+import {
+  askGemini,
+  askGeminiWithWebResearch,
+  type GeminiModel,
+  type GeminiResult,
+} from './engine/gemini'
 import { EditHeaders, type HeaderDraft } from './EditHeaders'
 import { FileDrop } from './FileDrop'
 import { TableDisplay } from './TableDisplay'
@@ -37,9 +42,11 @@ type ExcelUploadTableProps = {
 
 const availableModels: GeminiModel[] = [
   {
+    id: 'gemini-3.6-flash',
     name: 'gemini-3.6-flash',
     displayName: 'gemini-3.6-flash',
     description: 'General work LLM, best for some stuff',
+    requestMode: 'direct',
     cost: {
       inputOrPrompt: 0.75,       // Increases to 1.50 on Jan 1, 2027
       outputOrCandidate: 3.75,   // Increases to 7.50 on Jan 1, 2027
@@ -49,15 +56,31 @@ const availableModels: GeminiModel[] = [
     },
   },
   {
+    id: 'gemini-4-hydrogen',
     name: 'gemini-4-hydrogen',
     displayName: 'gemini-4-hydrogen',
     description: 'Better for research',
+    requestMode: 'direct',
     cost: {
       inputOrPrompt: 1.50,
       outputOrCandidate: 7.50,
       cachedInput: 0.075,        // Implicit caching only
       reasoningOrThinking: 7.50, // Billed as output tokens
       toolCall: 0,               // 0 for custom functions; 14 per 1K grounded search queries after 5K free/mo
+    },
+  },
+  {
+    id: 'gemini-4-hydrogen-web-research',
+    name: 'gemini-4-hydrogen',
+    displayName: 'gemini-4-hydrogen with web research',
+    description: 'Searches for source links, reads pages, then formats the answer.',
+    requestMode: 'webResearch',
+    cost: {
+      inputOrPrompt: 1.50,
+      outputOrCandidate: 7.50,
+      cachedInput: 0.075,
+      reasoningOrThinking: 7.50,
+      toolCall: 0,
     },
   },
 ]
@@ -167,7 +190,10 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
         rowDetails,
       ].filter(Boolean).join('\n\n')
 
-      const geminiResult: GeminiResult = await askGemini(apiKey, prompt, modelUsed.name)
+      const geminiResult: GeminiResult =
+        modelUsed.requestMode === 'webResearch'
+          ? await askGeminiWithWebResearch(apiKey, prompt, modelUsed.name)
+          : await askGemini(apiKey, prompt, modelUsed.name)
 
       const jsonResponse = geminiResult.text
         .trim()
@@ -246,22 +272,22 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
                 <Select
                   labelId="gemini-model-label"
                   label="Gemini model"
-                  value={selectedModel.name}
+                  value={selectedModel.id}
                   disabled={isBusy}
                   onChange={(event) => {
                     const model = availableModels.find(
-                      (availableModel) => availableModel.name === event.target.value,
+                      (availableModel) => availableModel.id === event.target.value,
                     )
                     if (model) setSelectedModel(model)
                   }}
                   renderValue={(value) =>
-                    availableModels.find((model) => model.name === value)?.displayName ?? value
+                    availableModels.find((model) => model.id === value)?.displayName ?? value
                   }
                 >
                   {availableModels.map((model) => (
                     <MenuItem
-                      key={model.name}
-                      value={model.name}
+                      key={model.id}
+                      value={model.id}
                       sx={{ alignItems: 'flex-start', whiteSpace: 'normal' }}
                     >
                       <Box sx={{ py: 0.5 }}>
@@ -323,7 +349,9 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
           <Alert severity="warning" sx={{ mt: 2 }}>
             AI-generated content may be inaccurate or incomplete; verify it before
             relying on it. Using AI on a row sends that row&apos;s data to Google
-            Gemini. Avoid sending sensitive or confidential information.
+            Gemini. Web research mode also searches the web and reads public source
+            pages; Google Search grounding may have separate per-query fees. Avoid
+            sending sensitive or confidential information.
           </Alert>
 
           {geminiLog.length > 0 && (
