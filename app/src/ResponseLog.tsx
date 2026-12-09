@@ -62,6 +62,22 @@ export const ResponseLog = ({ geminiLog }: {
                   )}
                 </Typography>
               </Box>
+              {entry.result.sources && entry.result.sources.length > 0 && (
+                <Box sx={{ mt: 1 }}>
+                  <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                    Sources
+                  </Typography>
+                  <Box component="ul" sx={{ mt: 0.5, mb: 0, pl: 2 }}>
+                    {entry.result.sources.map((source) => (
+                      <li key={source.url}>
+                        <a href={source.url} target="_blank" rel="noopener noreferrer">
+                          {source.title}
+                        </a>
+                      </li>
+                    ))}
+                  </Box>
+                </Box>
+              )}
             </Box>
 
             <Box
