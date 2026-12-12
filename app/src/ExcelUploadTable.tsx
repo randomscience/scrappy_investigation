@@ -10,9 +10,7 @@ import Typography from '@mui/material/Typography'
 
 import {
   askGemini,
-  askGeminiWithWebResearch,
   addGeminiUsage,
-  type GeminiModel,
   type GeminiResult,
 } from './engine/gemini'
 import { EditHeaders, type HeaderDraft } from './EditHeaders'
@@ -21,6 +19,7 @@ import { TableDisplay } from './TableDisplay'
 import { ResponseLog, type GeminiLogEntry } from './ResponseLog'
 import { downloadFile, loadFile } from './excel_file_functions'
 import { ModelTokenCosts } from './ModelTokenCosts'
+import { availableModels } from './engine/avaliableModels'
 
 
 function isCellValue(value: unknown): value is string | number | boolean | null {
@@ -45,50 +44,6 @@ type ExcelUploadTableProps = {
   geminiPrompt: string
 }
 
-const availableModels: GeminiModel[] = [
-  {
-    id: 'gemini-3.6-flash',
-    name: 'gemini-3.6-flash',
-    displayName: 'gemini-3.6-flash',
-    description: 'General work LLM, best for some stuff',
-    requestMode: 'direct',
-    cost: {
-      inputOrPrompt: 0.75,       // Increases to 1.50 on Jan 1, 2027
-      outputOrCandidate: 3.75,   // Increases to 7.50 on Jan 1, 2027
-      cachedInput: 0.075,        // Increases to 0.15 on Jan 1, 2027 (+ storage fee)
-      reasoningOrThinking: 3.75, // Billed as output tokens (7.50 on Jan 1, 2027)
-      toolCall: 0,               // 0 for custom functions; 14 per 1K grounded search queries after 5K free/mo
-    },
-  },
-  {
-    id: 'gemini-4-hydrogen',
-    name: 'gemini-4-hydrogen',
-    displayName: 'gemini-4-hydrogen',
-    description: 'Better for research',
-    requestMode: 'direct',
-    cost: {
-      inputOrPrompt: 1.50,
-      outputOrCandidate: 7.50,
-      cachedInput: 0.075,        // Implicit caching only
-      reasoningOrThinking: 7.50, // Billed as output tokens
-      toolCall: 0,               // 0 for custom functions; 14 per 1K grounded search queries after 5K free/mo
-    },
-  },
-  {
-    id: 'gemini-4-hydrogen-web-research',
-    name: 'gemini-4-hydrogen',
-    displayName: 'gemini-4-hydrogen with web research',
-    description: 'Searches for source links, reads pages, then formats the answer.',
-    requestMode: 'webResearch',
-    cost: {
-      inputOrPrompt: 1.50,
-      outputOrCandidate: 7.50,
-      cachedInput: 0.075,
-      reasoningOrThinking: 7.50,
-      toolCall: 0,
-    },
-  },
-]
 
 export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps) {
 
@@ -180,12 +135,13 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
   }
 
 
+
+
   const askGeminiAboutRow = async (rowIndex: number) => {
 
     const row = rows[rowIndex]
-    if (!row) return
-
     const modelUsed = selectedModel
+    // headers
     setEditedRows((currentRows) => [...currentRows, rowIndex])
     try {
       const rowDetails = JSON.stringify({ headers, values: row })
@@ -196,10 +152,7 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
         rowDetails,
       ].filter(Boolean).join('\n\n')
 
-      const geminiResult: GeminiResult =
-        modelUsed.requestMode === 'webResearch'
-          ? await askGeminiWithWebResearch(apiKey, prompt, modelUsed.name)
-          : await askGemini(apiKey, prompt, modelUsed.name)
+      const geminiResult: GeminiResult = await modelUsed.usedFunction(apiKey, prompt)
 
       const jsonResponse = geminiResult.text
         .trim()

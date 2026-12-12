@@ -15,7 +15,14 @@ function App() {
   const [mode, setMode] = useState<'light' | 'dark'>(() =>
     localStorage.getItem('colorMode') === 'dark' ? 'dark' : 'light',
   )
-  const theme = createTheme({ palette: { mode } })
+  const theme = createTheme({
+    palette: {
+      mode,
+      primary: {
+        main: 'rgb(37, 99, 235)',
+      },
+    },
+  })
 
   useEffect(() => {
     document.documentElement.dataset.theme = mode

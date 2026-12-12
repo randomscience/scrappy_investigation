@@ -12,6 +12,10 @@ import Tooltip from '@mui/material/Tooltip'
 import DarkModeIcon from '@mui/icons-material/DarkMode'
 import LightModeIcon from '@mui/icons-material/LightMode'
 import SettingsIcon from '@mui/icons-material/Settings'
+import { createTheme, ThemeProvider } from '@mui/material/styles'
+import logo from './assets/logo_only_squares_241_margin_5.png'
+
+const darkTextFieldTheme = createTheme({ palette: { mode: 'dark' } })
 
 export const Settings = (
   {
@@ -37,7 +41,7 @@ export const Settings = (
     <DialogContent>
       <TextField
         autoFocus
-        label="Row prompt"
+        label="Prompt"
         value={promptDraft}
         onChange={(event) => setPromptDraft(event.target.value)}
         helperText="Table row data and the required JSON output format are appended automatically."
@@ -89,14 +93,26 @@ export const AppBar = ({
     <>
       <MuiAppBar position="static">
         <Toolbar sx={{ gap: 2 }}>
-          <TextField
-            label="API key"
-            type="text"
-            size="small"
-            value={apiKey}
-            onChange={(event) => onApiKeyChange(event.target.value)}
-            sx={{ minWidth: 260 }}
+          <img
+            src={logo}
+            alt=""
+            style={{
+              width: 50,
+              height: 50,
+              objectFit: 'contain',
+              filter: 'brightness(0) invert(1)',
+            }}
           />
+          <ThemeProvider theme={darkTextFieldTheme}>
+            <TextField
+              label="API key"
+              type="text"
+              size="small"
+              value={apiKey}
+              onChange={(event) => onApiKeyChange(event.target.value)}
+              sx={{ minWidth: 260 }}
+            />
+          </ThemeProvider>
           <div className="app-bar-spacer" />
           <Tooltip title={`Switch to ${mode === 'light' ? 'dark' : 'light'} mode`}>
             <IconButton

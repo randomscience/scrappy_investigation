@@ -3,10 +3,11 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 
 import {
-  calculateGeminiRequestCost,
-  type GeminiModel,
+
   type GeminiResult,
 } from './engine/gemini'
+import type { GeminiModel } from './engine/avaliableModels'
+import { calculateGeminiRequestCost } from './engine/helpers'
 
 const usdFormatter = new Intl.NumberFormat(undefined, {
   style: 'currency',
