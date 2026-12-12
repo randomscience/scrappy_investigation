@@ -1,8 +1,8 @@
 import { Fragment } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
+import type { TokenCostData } from './engine/avaliableModels';
 
-import type { TokenCostData } from './engine/gemini'
 
 const costTypes: { key: keyof TokenCostData; label: string }[] = [
   { key: 'inputOrPrompt', label: 'Input / prompt' },

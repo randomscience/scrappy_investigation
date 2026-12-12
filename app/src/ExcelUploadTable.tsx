@@ -135,8 +135,6 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
   }
 
 
-
-
   const askGeminiAboutRow = async (rowIndex: number) => {
 
     const row = rows[rowIndex]
@@ -149,6 +147,7 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
         geminiPrompt.trim(),
         `Return ONLY a JSON array with exactly ${headers.length} values in the same order as these column names: ${JSON.stringify(headers)}.`,
         'For populated cells, propose a replacement only when reliable evidence supports a more accurate or complete value.',
+        'For every returned value directly supported by a source, append that source page URL in parentheses, for example "value (https://example.com/page)". Use only URLs from the research notes; if no source supports a value, leave its text unchanged. Do not invent URLs.',
         rowDetails,
       ].filter(Boolean).join('\n\n')
 

@@ -1,5 +1,6 @@
 import CircularProgress from '@mui/material/CircularProgress'
 import IconButton from '@mui/material/IconButton'
+import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
@@ -10,6 +11,10 @@ import TableRow from '@mui/material/TableRow'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 
+type CellTextPart = {
+    text: string
+    href?: string
+}
 
 function getLinkHref(value: string): string | undefined {
     const trimmedValue = value.trim()
@@ -31,6 +36,37 @@ function getLinkHref(value: string): string | undefined {
     } catch {
         return undefined
     }
+}
+
+function getCellTextParts(value: string): CellTextPart[] {
+    const parts: CellTextPart[] = []
+    const urlPattern = /(?:https?:\/\/|www\.)[^\s]+/gi
+    let cursor = 0
+    let match = urlPattern.exec(value)
+
+    while (match) {
+        const matchedUrl = match[0]
+        const trailingPunctuation = matchedUrl.match(/[.,;:!?)}\]]+$/)?.[0] ?? ''
+        const candidate = matchedUrl.slice(0, matchedUrl.length - trailingPunctuation.length)
+        const href = getLinkHref(candidate)
+
+        if (href) {
+            parts.push({ text: value.slice(cursor, match.index) })
+            parts.push({ text: 'link', href })
+            if (trailingPunctuation) parts.push({ text: trailingPunctuation })
+            cursor = match.index + matchedUrl.length
+        }
+
+        match = urlPattern.exec(value)
+    }
+
+    parts.push({ text: value.slice(cursor) })
+    if (!parts.some((part) => part.href)) {
+        const href = getLinkHref(value)
+        if (href) return [{ text: 'link', href }]
+    }
+
+    return parts
 }
 
 export const TableDisplay = ({
@@ -90,15 +126,23 @@ export const TableDisplay = ({
                             </IconButton>
                         </TableCell>
                         {row.map((cell, cellIndex) => {
-                            const href = getLinkHref(cell)
                             return (
                                 <TableCell key={cellIndex}>
-                                    {href ? (
-                                        <a href={href} target="_blank" rel="noopener noreferrer">
-                                            {cell}
-                                        </a>
-                                    ) : (
-                                        cell
+                                    {getCellTextParts(cell).map((part, partIndex) =>
+                                        part.href ? (
+                                            <Link
+                                                key={partIndex}
+                                                href={part.href}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                aria-label={`Open source link: ${part.href}`}
+                                                title={part.href}
+                                            >
+                                                {part.text}
+                                            </Link>
+                                        ) : (
+                                            <span key={partIndex}>{part.text}</span>
+                                        ),
                                     )}
                                 </TableCell>
                             )
