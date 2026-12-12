@@ -1,4 +1,4 @@
-# scrappy_investigation
+# [scrappy_investigation](https://randomscience.github.io/scrappy_investigation/)
 
 Yet another interface for LLM's, this one is is made to simplify data research and parsing to excel tables. 
 
