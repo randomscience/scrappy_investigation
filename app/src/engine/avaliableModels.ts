@@ -79,7 +79,7 @@ export const availableModels: GeminiModel[] = [
         id: 'gemini-4-hydrogen-classic-scrap',
         name: 'gemini-4-hydrogen',
         displayName: 'gemini-4-hydrogen with classic scrapping',
-        description: 'Searches for source links, uses classic scraping to read pages, then formats the answer.',
+        description: 'Fetches source pages locally; on static hosting, uses Gemini URL Context to read them.',
         cost: {
             inputOrPrompt: 1.50,
             outputOrCandidate: 7.50,

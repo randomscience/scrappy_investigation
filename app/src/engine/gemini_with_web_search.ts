@@ -142,6 +142,10 @@ export async function askGeminiWithClassicScraping(
         throw new Error('A prompt is required.')
     }
 
+    if (import.meta.env.PROD) {
+        return askGeminiWithWebResearch(apiKey, prompt, model)
+    }
+
     const search = await askGeminiInteraction(
         apiKey,
         `Find up to five reliable, relevant web sources for this request. Use Google Search and return the source URLs.\n\nRequest:\n${prompt}`,
