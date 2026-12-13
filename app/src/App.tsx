@@ -12,6 +12,7 @@ function App() {
   const theme = createTheme({
     palette: {
       mode,
+      
       primary: {
         main: primaryColor,
       },
