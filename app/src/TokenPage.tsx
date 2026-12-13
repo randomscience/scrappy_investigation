@@ -9,7 +9,7 @@ import Link from '@mui/material/Link'
 
 export const TokenPage = (tokenDraft: string,
     setTokenDraft: Dispatch<SetStateAction<string>>,
-    setToken: Dispatch<SetStateAction<string | undefined>>) => {
+    setToken: (token: string) => void) => {
     return <Paper className="token-card" elevation={3}>
 
         <TextField
