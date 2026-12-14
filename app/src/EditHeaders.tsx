@@ -44,9 +44,16 @@ export const EditHeaders = ({
         ])
     }
 
+    const handleSaveHeaders = () => {
+        saveHeaders(headerDraft)
+        setHeaderDraft((current) =>
+            current.map((header, sourceIndex) => ({ ...header, sourceIndex })),
+        )
+    }
+
     return <Dialog
         open={isHeaderEditorOpen}
-        onClose={saveHeaders}
+        onClose={handleSaveHeaders}
         fullWidth
         maxWidth="sm"
     >
@@ -90,7 +97,7 @@ export const EditHeaders = ({
             </Box>
         </DialogContent>
         <DialogActions>
-            <Button variant="contained" onClick={() => saveHeaders(headerDraft)}>
+            <Button variant="contained" onClick={handleSaveHeaders}>
                 Done
             </Button>
         </DialogActions>
