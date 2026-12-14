@@ -85,7 +85,7 @@ export const TableDisplay = ({
 
     return <><TableContainer
         component={Paper}
-        sx={{ mt: 1, maxHeight: 600, border: 1, borderColor: 'divider' }}
+        sx={{ mt: 1, maxHeight: 1000, border: 1, borderColor: 'divider' }}
     >
         <Table
             stickyHeader

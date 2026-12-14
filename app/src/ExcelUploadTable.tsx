@@ -20,6 +20,7 @@ import { ResponseLog, type GeminiLogEntry } from './ResponseLog'
 import { downloadFile, loadFile } from './excel_file_functions'
 import { ModelTokenCosts } from './ModelTokenCosts'
 import { availableModels } from './engine/avaliableModels'
+import { useSettings } from './settings'
 
 
 function isCellValue(value: unknown): value is string | number | boolean | null {
@@ -39,13 +40,13 @@ function isBooleanArray(value: unknown): value is boolean[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'boolean')
 }
 
-type ExcelUploadTableProps = {
-  apiKey: string
-  geminiPrompt: string
-}
-
-
-export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps) {
+export function ExcelUploadTable() {
+  const {
+    apiKey: configuredApiKey,
+    geminiPrompt,
+    enableAdditionalVerification,
+  } = useSettings()
+  const apiKey = configuredApiKey ?? ''
 
   const [selectedModel, setSelectedModel] = useState(availableModels[0])
 
@@ -59,6 +60,10 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
   const [rows, setRows] = useState<string[][]>([])
   const [editedRows, setEditedRows] = useState<number[]>([])
 
+  const getNotFilledIn = (): number[] =>
+    rows.flatMap((row, rowIndex) =>
+      row.some((value) => value.trim() === '') ? [rowIndex] : [],
+    )
 
   const isBusy = editedRows.length != 0
 
@@ -134,11 +139,11 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
     setIsHeaderEditorOpen(false)
   }
 
-
   const askGeminiAboutRow = async (rowIndex: number) => {
 
     const row = rows[rowIndex]
     const modelUsed = selectedModel
+
     // headers
     setEditedRows((currentRows) => [...currentRows, rowIndex])
     try {
@@ -178,7 +183,11 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
         text: JSON.stringify(updatedRow),
       }
 
-      if (hasPopulatedCellChanges && geminiResult.sources?.length) {
+      if (
+        enableAdditionalVerification &&
+        hasPopulatedCellChanges &&
+        geminiResult.sources?.length
+      ) {
         const reviewPrompt = [
           'Review each proposed spreadsheet value independently.',
           'Return ONLY a JSON array of booleans with exactly one value per column. True means the proposed value is more accurate or complete than the current value and is explicitly supported by the research notes. False means keep the current value.',
@@ -249,6 +258,11 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
     }
   }
 
+  const startNextTenAnalyses = async () => {
+    const rowIndexes = getNotFilledIn().slice(0, 10)
+
+    await Promise.all(rowIndexes.map((rowIndex) => askGeminiAboutRow(rowIndex)))
+  }
 
   return (
     <Box sx={{ mx: 'auto', p: { xs: 2, md: 4 }, width: '100%' }}>
@@ -319,6 +333,7 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
             </Box>
 
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
+
               <Button
                 variant="outlined"
                 color="error"
@@ -338,6 +353,13 @@ export function ExcelUploadTable({ apiKey, geminiPrompt }: ExcelUploadTableProps
                 disabled={isBusy}
               >
                 Edit headers
+              </Button>
+              <Button
+                variant="contained"
+                onClick={() => void startNextTenAnalyses()}
+                disabled={isBusy || getNotFilledIn().length === 0}
+              >
+                Start next 10
               </Button>
               <Button
                 variant="contained"

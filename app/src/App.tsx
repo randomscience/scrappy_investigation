@@ -4,34 +4,24 @@ import { createTheme, ThemeProvider } from '@mui/material/styles'
 import './App.css'
 import { MainPage } from './MainPage'
 import { TokenPage } from './TokenPage'
-import { DEFAULT_ROW_PROMPT } from './engine/gemini'
+import { updateSettings, useSettings } from './settings'
 
 function App() {
-  const [apiKey, setApiKey] = useState<string | undefined>(undefined)
   const [tokenDraft, setTokenDraft] = useState('')
-  const [geminiPrompt, setGeminiPrompt] = useState(
-    () => localStorage.getItem('geminiPrompt') ?? DEFAULT_ROW_PROMPT,
-  )
-  const [mode, setMode] = useState<'light' | 'dark'>(() =>
-    localStorage.getItem('colorMode') === 'dark' ? 'dark' : 'light',
-  )
+  const { apiKey, mode, primaryColor } = useSettings()
   const theme = createTheme({
     palette: {
       mode,
+      
       primary: {
-        main: 'rgb(37, 99, 235)',
+        main: primaryColor,
       },
     },
   })
 
   useEffect(() => {
     document.documentElement.dataset.theme = mode
-    localStorage.setItem('colorMode', mode)
   }, [mode])
-
-  useEffect(() => {
-    localStorage.setItem('geminiPrompt', geminiPrompt)
-  }, [geminiPrompt])
 
   useEffect(() => {
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -50,19 +40,11 @@ function App() {
 
         {apiKey === undefined ? (
           <main className="token-page">
-            {TokenPage(tokenDraft, setTokenDraft, setApiKey)}
+            {TokenPage(tokenDraft, setTokenDraft, (value) => updateSettings({ apiKey: value }))}
           </main>
         ) : (
-
           <main>
-            <MainPage
-              apiKey={apiKey}
-              onApiKeyChange={setApiKey}
-              geminiPrompt={geminiPrompt}
-              onGeminiPromptChange={setGeminiPrompt}
-              mode={mode}
-              onToggleTheme={() => setMode(mode === 'light' ? 'dark' : 'light')}
-            />
+            <MainPage />
           </main>
         )}
       </div>
