@@ -22,3 +22,18 @@ npm run deploy
 ```
 
 2. Correct assets paths in index.html file by adding https://randomscience.github.io/scrappy_investigation/. According to the documentation this step should be handled automatically by defining homepage variable in package.json, but it does not work for me for some reason :c
+
+3. Finally found out why (I think) `vite.config.ts` needs additional verification  
+
+``` ts
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
+    pageFetchPlugin(),
+  ],
+  base: '/scrappy_investigation/',
+})
+
+```

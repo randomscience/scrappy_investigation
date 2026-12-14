@@ -84,4 +84,5 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     pageFetchPlugin(),
   ],
+  base: '/scrappy_investigation/',
 })
